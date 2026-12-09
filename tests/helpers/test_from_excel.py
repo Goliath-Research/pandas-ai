@@ -16,12 +16,18 @@ class TestFromExcel:
     def mock_read_excel(*args, **kwargs):
         return pd.DataFrame({"A": [1, 2, 3]})
 
-    def test_active_sheet(self, mock_df, monkeypatch):
+    @pytest.fixture
+    def excel_path(self, tmp_path):
+        path = tmp_path / "from_excel_data.xlsx"
+        path.write_bytes(b"")
+        return str(path)
+
+    def test_active_sheet(self, mock_df, monkeypatch, excel_path):
         monkeypatch.setattr(pd, "read_excel", self.mock_read_excel)
-        df = from_excel("../data/from_excel_data.xlsx")
+        df = from_excel(excel_path)
         assert df.values.tolist() == mock_df.values.tolist()
 
-    def test_sheet_name(self, mock_df, monkeypatch):
+    def test_sheet_name(self, mock_df, monkeypatch, excel_path):
         monkeypatch.setattr(pd, "read_excel", self.mock_read_excel)
-        df = from_excel("../data/from_excel_data.xlsx", sheet="Sheet1")
+        df = from_excel(excel_path, sheet="Sheet1")
         assert df.values.tolist() == mock_df.values.tolist()
