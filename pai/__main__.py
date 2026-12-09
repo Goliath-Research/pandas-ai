@@ -32,17 +32,38 @@ Example:
 > Should result in the same output as the `from_csv.py` example.
 
 """
+import bz2
+import gzip
+import lzma
 import os
 
 import click
 import pandas as pd
+from pandas.io.common import get_handle
 
 from pandasai import PandasAI
+from pandasai.helpers.archive_limits import bounded_zip_copy, capped_stream
+from pandasai.helpers.from_excel import from_excel
 from pandasai.llm.google_palm import GooglePalm
 from pandasai.llm.open_assistant import OpenAssistant
 from pandasai.llm.openai import OpenAI
 from pandasai.llm.starcoder import Starcoder
 from pandasai.llm.falcon import Falcon
+
+_STREAM_DECOMPRESSORS = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
+
+
+def read_compressed_csv(dataset: str) -> pd.DataFrame:
+    """Read a compressed CSV, refusing it if it inflates past the archive limits."""
+
+    ext = os.path.splitext(dataset)[1]
+    with get_handle(dataset, "rb", is_text=False) as handles:
+        raw = handles.handle
+        if ext == ".zip":
+            checked = bounded_zip_copy(raw)
+            return pd.read_csv(raw if checked is None else checked, compression="zip")
+        with _STREAM_DECOMPRESSORS[ext](raw, "rb") as decompressed:
+            return pd.read_csv(capped_stream(decompressed), compression=None)
 
 
 @click.command()
@@ -71,10 +92,10 @@ def main(dataset: str, token: str, model: str, prompt: str) -> None:
     try:
         file_format = {
             ".csv": pd.read_csv,
-            ".xls": pd.read_excel,
-            ".xlsx": pd.read_excel,
-            ".xlsm": pd.read_excel,
-            ".xlsb": pd.read_excel,
+            ".xls": from_excel,
+            ".xlsx": from_excel,
+            ".xlsm": from_excel,
+            ".xlsb": from_excel,
             ".json": pd.read_json,
             ".html": pd.read_html,
             ".sql": pd.read_sql,
@@ -90,10 +111,10 @@ def main(dataset: str, token: str, model: str, prompt: str) -> None:
             ".orc": pd.read_orc,
             ".xpt": pd.read_sas,
             ".sav": pd.read_spss,
-            ".gz": pd.read_csv,
-            ".zip": pd.read_csv,
-            ".bz2": pd.read_csv,
-            ".xz": pd.read_csv,
+            ".gz": read_compressed_csv,
+            ".zip": read_compressed_csv,
+            ".bz2": read_compressed_csv,
+            ".xz": read_compressed_csv,
             ".txt": pd.read_csv,
             ".xml": pd.read_xml,
         }
